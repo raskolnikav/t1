@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FLOW — Task Universe</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #060612;
+    --surface: rgba(255,255,255,0.04);
+    --surface-hover: rgba(255,255,255,0.07);
+    --border: rgba(255,255,255,0.08);
+    --border-hover: rgba(255,255,255,0.18);
+    --text: #f0f0f8;
+    --text-muted: rgba(240,240,248,0.45);
+    --accent: #7c6aff;
+    --accent2: #ff6aaf;
+    --accent3: #6affcf;
+    --glow: rgba(124,106,255,0.35);
+    --done-color: rgba(106,255,207,0.7);
+    --radius: 18px;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Animated starfield bg ── */
+  #stars { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+  .star {
+    position: absolute;
+    border-radius: 50%;
+    background: #fff;
+    animation: twinkle var(--d, 4s) ease-in-out infinite var(--delay, 0s);
+    opacity: 0;
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0; transform: scale(0.8); }
+    50% { opacity: var(--max-op, 0.6); transform: scale(1); }
+  }
+
+  /* ── Floating orbs ── */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    pointer-events: none;
+    z-index: 0;
+    animation: drift 20s ease-in-out infinite alternate;
+  }
+  .orb1 { width: 600px; height: 600px; background: rgba(124,106,255,0.12); top: -200px; left: -200px; animation-delay: 0s; }
+  .orb2 { width: 500px; height: 500px; background: rgba(255,106,175,0.10); bottom: -100px; right: -100px; animation-delay: -7s; }
+  .orb3 { width: 400px; height: 400px; background: rgba(106,255,207,0.08); top: 40%; left: 60%; animation-delay: -14s; }
+  @keyframes drift { 0% { transform: translate(0,0) scale(1); } 100% { transform: translate(40px, 30px) scale(1.08); } }
+
+  /* ── Layout ── */
+  #app { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 40px 24px 120px; }
+
+  /* ── Header ── */
+  .header { text-align: center; margin-bottom: 52px; }
+  .header-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(124,106,255,0.12); border: 1px solid rgba(124,106,255,0.3);
+    color: #a599ff; padding: 6px 16px; border-radius: 100px;
+    font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase;
+    margin-bottom: 20px; animation: fadeSlideDown 0.6s ease both;
+  }
+  .header h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(2.4rem, 6vw, 4rem);
+    font-weight: 700;
+    letter-spacing: -1.5px;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #fff 0%, #a599ff 50%, #ff6aaf 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: fadeSlideDown 0.6s 0.1s ease both;
+  }
+  .header-sub {
+    color: var(--text-muted);
+    font-size: 15px;
+    margin-top: 12px;
+    font-weight: 400;
+    animation: fadeSlideDown 0.6s 0.2s ease both;
+  }
+
+  /* ── Stats bar ── */
+  .stats-bar {
+    display: flex; gap: 16px; margin-bottom: 36px;
+    animation: fadeSlideDown 0.6s 0.3s ease both;
+  }
+  .stat-card {
+    flex: 1; background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px 20px;
+    text-align: center;
+    transition: all 0.3s ease;
+    cursor: default;
+  }
+  .stat-card:hover { background: var(--surface-hover); border-color: var(--border-hover); transform: translateY(-2px); }
+  .stat-num {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 2rem; font-weight: 700; line-height: 1;
+  }
+  .stat-num.total { background: linear-gradient(135deg, #a599ff, #7c6aff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .stat-num.done { background: linear-gradient(135deg, #6affcf, #00e5a0); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .stat-num.pending { background: linear-gradient(135deg, #ff6aaf, #ff4080); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .stat-label { font-size: 11px; color: var(--text-muted); margin-top: 4px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.8px; }
+
+  /* ── Progress bar ── */
+  .progress-wrap {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 24px; margin-bottom: 32px;
+    animation: fadeSlideDown 0.6s 0.35s ease both;
+  }
+  .progress-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .progress-label { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+  .progress-pct { font-size: 13px; font-weight: 700; color: var(--accent3); }
+  .progress-track {
+    height: 6px; background: rgba(255,255,255,0.06);
+    border-radius: 100px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 100px;
+    background: linear-gradient(90deg, #7c6aff, #ff6aaf, #6affcf);
+    background-size: 200% 100%;
+    animation: shimmer 2.5s linear infinite;
+    transition: width 0.6s cubic-bezier(0.4,0,0.2,1);
+  }
+  @keyframes shimmer { 0% { background-position: 0% 0%; } 100% { background-position: 200% 0%; } }
+
+  /* ── Context filters ── */
+  .filter-section { margin-bottom: 28px; animation: fadeSlideDown 0.6s 0.4s ease both; }
+  .filter-label { font-size: 11px; color: var(--text-muted); font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 10px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; }
+  .filter-btn {
+    padding: 7px 16px; border-radius: 100px;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--text-muted);
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.25s ease;
+    font-family: 'Inter', sans-serif;
+    letter-spacing: 0.3px;
+  }
+  .filter-btn:hover { border-color: var(--border-hover); color: var(--text); background: var(--surface-hover); }
+  .filter-btn.active {
+    background: var(--accent); border-color: var(--accent);
+    color: #fff; box-shadow: 0 0 20px rgba(124,106,255,0.4);
+  }
+  .filter-btn[data-ctx="Winks"].active { background: #ff6aaf; border-color: #ff6aaf; box-shadow: 0 0 20px rgba(255,106,175,0.4); }
+  .filter-btn[data-ctx="Work"].active { background: #6affcf; border-color: #6affcf; color: #060612; box-shadow: 0 0 20px rgba(106,255,207,0.4); }
+  .filter-btn[data-ctx="Personal"].active { background: #ffc26a; border-color: #ffc26a; color: #060612; box-shadow: 0 0 20px rgba(255,194,106,0.4); }
+
+  /* ── Add Task Input ── */
+  .add-section { margin-bottom: 32px; animation: fadeSlideDown 0.6s 0.45s ease both; }
+  .add-row { display: flex; gap: 10px; align-items: center; }
+  .add-input {
+    flex: 1; background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 20px;
+    color: var(--text); font-size: 14px; font-family: 'Inter', sans-serif;
+    transition: all 0.3s ease; outline: none;
+  }
+  .add-input::placeholder { color: var(--text-muted); }
+  .add-input:focus { border-color: var(--accent); background: rgba(124,106,255,0.06); box-shadow: 0 0 0 3px rgba(124,106,255,0.12); }
+  .add-select {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px;
+    color: var(--text-muted); font-size: 13px; font-family: 'Inter', sans-serif;
+    cursor: pointer; transition: all 0.3s ease; outline: none;
+    -webkit-appearance: none; appearance: none;
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='rgba(240,240,248,0.4)' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+  }
+  .add-select:focus { border-color: var(--accent); }
+  .add-select option { background: #1a1a2e; }
+  .add-btn {
+    padding: 14px 24px; border-radius: 14px;
+    background: linear-gradient(135deg, #7c6aff, #a599ff);
+    border: none; color: #fff; font-size: 14px; font-weight: 700;
+    cursor: pointer; font-family: 'Inter', sans-serif;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+    box-shadow: 0 4px 24px rgba(124,106,255,0.3);
+  }
+  .add-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(124,106,255,0.5); }
+  .add-btn:active { transform: translateY(0); }
+
+  /* ── Section headings ── */
+  .section-head {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 14px; margin-top: 32px;
+  }
+  .section-head:first-child { margin-top: 0; }
+  .section-title { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-muted); }
+  .section-count {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 100px; padding: 2px 10px;
+    font-size: 11px; color: var(--text-muted); font-weight: 600;
+  }
+  .section-line { flex: 1; height: 1px; background: var(--border); }
+
+  /* ── Task Card ── */
+  .task-list { display: flex; flex-direction: column; gap: 10px; }
+  .task-card {
+    display: flex; align-items: flex-start; gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px 20px;
+    cursor: pointer;
+    transition: all 0.35s cubic-bezier(0.4,0,0.2,1);
+    animation: slideIn 0.4s cubic-bezier(0.4,0,0.2,1) both;
+    position: relative; overflow: hidden;
+    user-select: none;
+  }
+  .task-card::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(124,106,255,0.04), transparent);
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .task-card:hover { background: var(--surface-hover); border-color: var(--border-hover); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(0,0,0,0.3); }
+  .task-card:hover::before { opacity: 1; }
+  .task-card.done {
+    opacity: 0.55;
+    background: rgba(106,255,207,0.03);
+    border-color: rgba(106,255,207,0.12);
+  }
+  .task-card.done:hover { opacity: 0.75; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(16px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* ── Checkbox ── */
+  .checkbox {
+    width: 24px; height: 24px; min-width: 24px;
+    border-radius: 8px; border: 2px solid var(--border-hover);
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.3s cubic-bezier(0.4,0,0.2,1);
+    position: relative; overflow: hidden; margin-top: 1px;
+    flex-shrink: 0;
+  }
+  .task-card:hover .checkbox { border-color: var(--accent); box-shadow: 0 0 12px rgba(124,106,255,0.3); }
+  .checkbox.checked {
+    background: linear-gradient(135deg, #6affcf, #00e5a0);
+    border-color: transparent;
+    box-shadow: 0 0 20px rgba(106,255,207,0.5);
+    animation: popIn 0.4s cubic-bezier(0.34,1.56,0.64,1) both;
+  }
+  @keyframes popIn { 0% { transform: scale(0.6); } 100% { transform: scale(1); } }
+  .checkbox svg { width: 13px; height: 13px; opacity: 0; transition: opacity 0.2s 0.1s; }
+  .checkbox.checked svg { opacity: 1; }
+
+  /* ── Task content ── */
+  .task-body { flex: 1; min-width: 0; }
+  .task-text {
+    font-size: 14px; font-weight: 500; line-height: 1.5;
+    color: var(--text); transition: all 0.3s;
+    word-break: break-word;
+  }
+  .task-card.done .task-text {
+    text-decoration: line-through;
+    color: var(--text-muted);
+  }
+  .task-meta { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .ctx-tag {
+    padding: 3px 10px; border-radius: 100px;
+    font-size: 10px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .ctx-Work { background: rgba(106,255,207,0.12); color: #6affcf; border: 1px solid rgba(106,255,207,0.2); }
+  .ctx-Winks { background: rgba(255,106,175,0.12); color: #ff6aaf; border: 1px solid rgba(255,106,175,0.2); }
+  .ctx-Personal { background: rgba(255,194,106,0.12); color: #ffc26a; border: 1px solid rgba(255,194,106,0.2); }
+  .ctx-Fitness { background: rgba(106,200,255,0.12); color: #6ac8ff; border: 1px solid rgba(106,200,255,0.2); }
+  .ctx-Creative { background: rgba(200,106,255,0.12); color: #c86aff; border: 1px solid rgba(200,106,255,0.2); }
+  .ctx-Learning { background: rgba(255,220,106,0.12); color: #ffdc6a; border: 1px solid rgba(255,220,106,0.2); }
+
+  .time-tag {
+    font-size: 10px; color: var(--text-muted);
+    display: flex; align-items: center; gap: 4px;
+  }
+
+  /* ── Delete btn ── */
+  .del-btn {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: transparent; border: none;
+    color: var(--text-muted); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.2s ease; opacity: 0; flex-shrink: 0;
+  }
+  .task-card:hover .del-btn { opacity: 1; }
+  .del-btn:hover { background: rgba(255,80,80,0.15); color: #ff5050; }
+
+  /* ── Celebrate burst ── */
+  .burst-wrap {
+    position: fixed; inset: 0; pointer-events: none; z-index: 999;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .confetti-piece {
+    position: absolute;
+    width: 8px; height: 12px;
+    border-radius: 2px;
+    animation: confettiFall 1.2s ease-out forwards;
+  }
+  @keyframes confettiFall {
+    0% { opacity: 1; transform: translate(0,0) rotate(0deg) scale(1); }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(0.5); }
+  }
+
+  /* ── Empty state ── */
+  .empty-state { text-align: center; padding: 48px 24px; color: var(--text-muted); }
+  .empty-state svg { opacity: 0.3; margin-bottom: 16px; }
+  .empty-state p { font-size: 14px; }
+
+  /* ── Motivational banner ── */
+  .motive-banner {
+    background: linear-gradient(135deg, rgba(124,106,255,0.12), rgba(255,106,175,0.08));
+    border: 1px solid rgba(124,106,255,0.2);
+    border-radius: 14px; padding: 16px 24px;
+    margin-bottom: 28px; text-align: center;
+    animation: fadeSlideDown 0.6s 0.5s ease both;
+  }
+  .motive-text { font-size: 13px; font-weight: 500; color: #c8c0ff; }
+  .motive-highlight { color: #fff; font-weight: 700; }
+
+  /* ── Animations ── */
+  @keyframes fadeSlideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── All-done celebration ── */
+  .done-banner {
+    background: linear-gradient(135deg, rgba(106,255,207,0.12), rgba(0,229,160,0.06));
+    border: 1px solid rgba(106,255,207,0.25);
+    border-radius: 14px; padding: 20px 24px;
+    text-align: center; margin-bottom: 24px;
+    animation: fadeSlideDown 0.5s ease both;
+  }
+  .done-banner h3 { font-size: 18px; color: #6affcf; margin-bottom: 6px; }
+  .done-banner p { font-size: 13px; color: var(--text-muted); }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 100px; }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .stats-bar { flex-direction: row; }
+    .stat-num { font-size: 1.5rem; }
+    .add-row { flex-wrap: wrap; }
+    .add-input { min-width: 100%; order: 1; }
+    .add-select { order: 2; flex: 1; }
+    .add-btn { order: 3; flex: 1; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Background elements -->
+<div id="stars"></div>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+<div class="orb orb3"></div>
+
+<div id="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-badge">✦ Task Universe</div>
+    <h1>Make It Happen.</h1>
+    <p class="header-sub">Your multi-world mission control. Work. Create. Grow. Ship.</p>
+  </div>
+
+  <!-- Motivational banner -->
+  <div class="motive-banner" id="motive-banner">
+    <div class="motive-text" id="motive-text">Loading your motivation...</div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-num total" id="stat-total">0</div>
+      <div class="stat-label">Total</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num done" id="stat-done">0</div>
+      <div class="stat-label">Done</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num pending" id="stat-pending">0</div>
+      <div class="stat-label">Pending</div>
+    </div>
+  </div>
+
+  <!-- Progress -->
+  <div class="progress-wrap">
+    <div class="progress-top">
+      <span class="progress-label">Overall Progress</span>
+      <span class="progress-pct" id="progress-pct">0%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filter-section">
+    <div class="filter-label">Filter by context</div>
+    <div class="filters">
+      <button class="filter-btn active" data-ctx="All" onclick="setFilter('All')">All</button>
+      <button class="filter-btn" data-ctx="Work" onclick="setFilter('Work')">Work</button>
+      <button class="filter-btn" data-ctx="Winks" onclick="setFilter('Winks')">Winks</button>
+      <button class="filter-btn" data-ctx="Personal" onclick="setFilter('Personal')">Personal</button>
+      <button class="filter-btn" data-ctx="Fitness" onclick="setFilter('Fitness')">Fitness</button>
+      <button class="filter-btn" data-ctx="Creative" onclick="setFilter('Creative')">Creative</button>
+      <button class="filter-btn" data-ctx="Learning" onclick="setFilter('Learning')">Learning</button>
+    </div>
+  </div>
+
+  <!-- Add Task -->
+  <div class="add-section">
+    <div class="add-row">
+      <input class="add-input" id="add-input" type="text" placeholder="✦  What needs to be done?" autocomplete="off" onkeydown="handleKey(event)" />
+      <select class="add-select" id="add-ctx">
+        <option value="Work">Work</option>
+        <option value="Winks">Winks</option>
+        <option value="Personal">Personal</option>
+        <option value="Fitness">Fitness</option>
+        <option value="Creative">Creative</option>
+        <option value="Learning">Learning</option>
+      </select>
+      <button class="add-btn" onclick="addTask()">+ Add</button>
+    </div>
+  </div>
+
+  <!-- Task list container -->
+  <div id="task-container"></div>
+</div>
+
+<script>
+// ── Data ──────────────────────────────────────────────────────
+const INITIAL_TASKS = [
+  { id: 1, text: 'Raise reimbursement for the Chennai Hackathon', ctx: 'Work', done: false, ts: Date.now() - 5000 },
+  { id: 2, text: 'Give the update list to Elena after the Chennai Hackathon', ctx: 'Work', done: false, ts: Date.now() - 4000 },
+  { id: 3, text: 'Schedule a call with Daniel regarding the Safe issue', ctx: 'Work', done: false, ts: Date.now() - 3000 },
+  { id: 4, text: 'Make the copy trading bot work perfectly', ctx: 'Winks', done: false, ts: Date.now() - 2000 },
+  { id: 5, text: 'Make the arbitrage bot work', ctx: 'Winks', done: false, ts: Date.now() - 1000 },
+  { id: 6, text: 'Make the take profit & cut loss bot work', ctx: 'Winks', done: false, ts: Date.now() },
+];
+
+const MOTIVATIONS = [
+  "Every task you complete is a <span class='motive-highlight'>level up</span>. Let's go.",
+  "You're building multiple empires. <span class='motive-highlight'>Stay relentless.</span>",
+  "The bots won't ship themselves. <span class='motive-highlight'>You've got this.</span>",
+  "Tick one box. Feel the <span class='motive-highlight'>momentum build.</span>",
+  "Small wins compound. <span class='motive-highlight'>Start anywhere.</span>",
+  "The version of you that finishes these tasks is <span class='motive-highlight'>already winning.</span>",
+  "Clear the queue. <span class='motive-highlight'>Then go run.</span>",
+  "Ship fast, iterate, <span class='motive-highlight'>win big.</span>",
+  "Your future self is counting on <span class='motive-highlight'>present you.</span>",
+  "Done > perfect. <span class='motive-highlight'>Move.</span>",
+];
+
+// ── State ─────────────────────────────────────────────────────
+let tasks = JSON.parse(localStorage.getItem('flow_tasks') || 'null') || INITIAL_TASKS;
+let nextId = Math.max(...tasks.map(t => t.id), 0) + 1;
+let activeFilter = 'All';
+
+function save() { localStorage.setItem('flow_tasks', JSON.stringify(tasks)); }
+
+// ── Starfield ─────────────────────────────────────────────────
+(function createStars() {
+  const container = document.getElementById('stars');
+  for (let i = 0; i < 120; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    const size = Math.random() * 2.5 + 0.5;
+    s.style.cssText = `
+      width:${size}px; height:${size}px;
+      top:${Math.random()*100}%; left:${Math.random()*100}%;
+      --d:${3+Math.random()*6}s; --delay:-${Math.random()*10}s;
+      --max-op:${0.2+Math.random()*0.6};
+    `;
+    container.appendChild(s);
+  }
+})();
+
+// ── Motivation ────────────────────────────────────────────────
+function updateMotivation() {
+  const done = tasks.filter(t => t.done).length;
+  const total = tasks.length;
+  let text;
+  if (total === 0) text = "Add your first task and <span class='motive-highlight'>start the journey.</span>";
+  else if (done === total && total > 0) text = "<span class='motive-highlight'>ALL DONE! 🔥</span> You are an absolute beast.";
+  else text = MOTIVATIONS[Math.floor(Math.random() * MOTIVATIONS.length)];
+  document.getElementById('motive-text').innerHTML = text;
+}
+
+// ── Stats & Progress ──────────────────────────────────────────
+function updateStats() {
+  const visible = activeFilter === 'All' ? tasks : tasks.filter(t => t.ctx === activeFilter);
+  const total = visible.length;
+  const done = visible.filter(t => t.done).length;
+  const pending = total - done;
+  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-done').textContent = done;
+  document.getElementById('stat-pending').textContent = pending;
+  document.getElementById('progress-pct').textContent = pct + '%';
+  document.getElementById('progress-fill').style.width = pct + '%';
+}
+
+// ── Confetti burst ────────────────────────────────────────────
+function burst(x, y) {
+  const colors = ['#7c6aff','#ff6aaf','#6affcf','#ffc26a','#a599ff','#fff'];
+  const wrap = document.createElement('div');
+  wrap.className = 'burst-wrap';
+  document.body.appendChild(wrap);
+  for (let i = 0; i < 28; i++) {
+    const p = document.createElement('div');
+    p.className = 'confetti-piece';
+    const angle = (i / 28) * 360 + Math.random() * 20;
+    const dist = 80 + Math.random() * 140;
+    const tx = Math.cos(angle * Math.PI / 180) * dist;
+    const ty = Math.sin(angle * Math.PI / 180) * dist - 60;
+    p.style.cssText = `
+      background:${colors[i % colors.length]};
+      left:calc(50% + ${x - window.innerWidth/2}px);
+      top:calc(50% + ${y - window.innerHeight/2}px);
+      --tx:${tx}px; --ty:${ty}px;
+      --rot:${Math.random()*360}deg;
+      animation-duration:${0.9+Math.random()*0.5}s;
+      animation-delay:${Math.random()*0.1}s;
+    `;
+    wrap.appendChild(p);
+  }
+  setTimeout(() => wrap.remove(), 1800);
+}
+
+// ── Toggle task ───────────────────────────────────────────────
+function toggleTask(id, event) {
+  const task = tasks.find(t => t.id === id);
+  if (!task) return;
+  task.done = !task.done;
+  save();
+  if (task.done) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    burst(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const allDone = tasks.every(t => t.done) && tasks.length > 0;
+    if (allDone) setTimeout(allDoneEffect, 600);
+  }
+  render();
+}
+
+function allDoneEffect() {
+  for (let i = 0; i < 5; i++) {
+    setTimeout(() => burst(
+      Math.random() * window.innerWidth,
+      Math.random() * window.innerHeight * 0.6
+    ), i * 200);
+  }
+}
+
+// ── Delete task ───────────────────────────────────────────────
+function deleteTask(id, event) {
+  event.stopPropagation();
+  tasks = tasks.filter(t => t.id !== id);
+  save();
+  render();
+}
+
+// ── Add task ──────────────────────────────────────────────────
+function addTask() {
+  const input = document.getElementById('add-input');
+  const ctx = document.getElementById('add-ctx').value;
+  const text = input.value.trim();
+  if (!text) { input.focus(); input.style.borderColor = '#ff5050'; setTimeout(() => input.style.borderColor = '', 800); return; }
+  tasks.unshift({ id: nextId++, text, ctx, done: false, ts: Date.now() });
+  input.value = '';
+  save();
+  render();
+  input.focus();
+}
+
+function handleKey(e) { if (e.key === 'Enter') addTask(); }
+
+// ── Filter ────────────────────────────────────────────────────
+function setFilter(ctx) {
+  activeFilter = ctx;
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.ctx === ctx);
+  });
+  render();
+}
+
+// ── Render ────────────────────────────────────────────────────
+function timeAgo(ts) {
+  const diff = Date.now() - ts;
+  if (diff < 60000) return 'just now';
+  if (diff < 3600000) return Math.floor(diff/60000) + 'm ago';
+  if (diff < 86400000) return Math.floor(diff/3600000) + 'h ago';
+  return Math.floor(diff/86400000) + 'd ago';
+}
+
+function render() {
+  const visible = activeFilter === 'All' ? tasks : tasks.filter(t => t.ctx === activeFilter);
+  const pending = visible.filter(t => !t.done);
+  const done = visible.filter(t => t.done);
+  const container = document.getElementById('task-container');
+
+  let html = '';
+
+  // All-done banner
+  if (tasks.length > 0 && tasks.every(t => t.done)) {
+    html += `<div class="done-banner"><h3>🔥 All tasks crushed!</h3><p>You're an absolute machine. Add more or take a break — you earned it.</p></div>`;
+  }
+
+  // Pending section
+  if (pending.length > 0) {
+    html += `<div class="section-head">
+      <span class="section-title">To Do</span>
+      <span class="section-count">${pending.length}</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="task-list">`;
+    pending.forEach((t, i) => {
+      html += taskHTML(t, i);
+    });
+    html += `</div>`;
+  }
+
+  // Done section
+  if (done.length > 0) {
+    html += `<div class="section-head" style="margin-top:36px">
+      <span class="section-title">Completed</span>
+      <span class="section-count">${done.length}</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="task-list">`;
+    done.forEach((t, i) => {
+      html += taskHTML(t, i);
+    });
+    html += `</div>`;
+  }
+
+  if (visible.length === 0) {
+    html += `<div class="empty-state">
+      <svg width="48" height="48" viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="22" stroke="currentColor" stroke-width="2"/><path d="M16 24l6 6 10-10" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p>No tasks here yet. Add one above!</p>
+    </div>`;
+  }
+
+  container.innerHTML = html;
+  updateStats();
+  updateMotivation();
+}
+
+function taskHTML(t, i) {
+  return `<div class="task-card ${t.done ? 'done' : ''}"
+    onclick="toggleTask(${t.id}, event)"
+    style="animation-delay:${i * 0.04}s">
+    <div class="checkbox ${t.done ? 'checked' : ''}">
+      <svg viewBox="0 0 13 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M1 5l4 4L12 1" stroke="#060612" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="task-body">
+      <div class="task-text">${escapeHTML(t.text)}</div>
+      <div class="task-meta">
+        <span class="ctx-tag ctx-${t.ctx}">${t.ctx}</span>
+        <span class="time-tag">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><circle cx="5" cy="5" r="4" stroke="currentColor" stroke-width="1.2"/><path d="M5 3v2.5l1.5 1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+          ${timeAgo(t.ts)}
+        </span>
+      </div>
+    </div>
+    <button class="del-btn" onclick="deleteTask(${t.id}, event)" title="Delete task">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 2l10 10M12 2L2 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>`;
+}
+
+function escapeHTML(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Init ──────────────────────────────────────────────────────
+render();
+setInterval(render, 60000); // refresh timestamps every minute
+</script>
+</body>
+</html>
